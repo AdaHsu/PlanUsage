@@ -8,43 +8,11 @@ namespace {
 
 const char* API_ORGS = "https://claude.ai/api/organizations";
 
-// Ui::COLOR_DANGER (235,80,80) reads as coral/salmon on the actual panel,
-// not red - fine for the shared "something's wrong" tint elsewhere, but too
-// washed out for a "go top up" alarm that is meant to read as unmistakably
-// red. Local to this file rather than changing the shared constant, which
-// other screens' error states also rely on.
-const uint16_t COLOR_LOW_BALANCE = Ui::rgb565(255, 40, 40);
-
 // claude.ai wants a browser-shaped request; a bare fetch gets bounced.
 void buildHeaders(const String& sessionKey, Http::Header* out) {
     out[0] = { "Cookie",     "sessionKey=" + sessionKey };
     out[1] = { "Accept",     "application/json" };
     out[2] = { "User-Agent", "PlanUsage/0.1 (ESP32)" };
-}
-
-// amount_minor / 10^exponent, split into the amount (with a "$" prefix for
-// USD) and the ISO code separately, so a caller can draw them in different
-// colors - "$" alone is ambiguous (TWD, HKD and AUD all use it too), which is
-// why the code is always spelled out rather than assumed from the symbol.
-void splitMoney(long amountMinor, int exponent, const String& currency,
-                String& amountOut, String& currencyOut) {
-    if (exponent < 0) exponent = 0;
-    if (exponent > 4) exponent = 4;
-    double divisor = 1;
-    for (int i = 0; i < exponent; i++) divisor *= 10;
-
-    char buf[32];
-    snprintf(buf, sizeof(buf), "%.*f", exponent, amountMinor / divisor);
-    String amt(buf);
-
-    amountOut   = (currency.isEmpty() || currency == "USD") ? ("$" + amt) : amt;
-    currencyOut = currency;
-}
-
-String formatMoney(long amountMinor, int exponent, const String& currency) {
-    String amt, cur;
-    splitMoney(amountMinor, exponent, currency, amt, cur);
-    return cur.isEmpty() ? amt : (amt + " " + cur);
 }
 
 }  // namespace
@@ -248,71 +216,14 @@ void ClaudeCreditsProvider::show(const RenderCtx& ctx) {
         return;
     }
 
-    String amountPart, currencyPart;
-    splitMoney(credits_.amountMinor, credits_.exponent, credits_.currency, amountPart, currencyPart);
-    int midY = ctx.y + ctx.h / 2;
-
-    // Only USD has a confirmed $5 cutoff worth alarming on - a Extra usage
-    // balance in any other currency keeps the normal color rather than
-    // guess at an equivalent threshold nobody has verified.
-    bool lowBalance = false;
-    if (credits_.currency == "USD") {
-        long thresholdMinor = 5;
-        for (int i = 0; i < credits_.exponent; i++) thresholdMinor *= 10;
-        lowBalance = credits_.amountMinor < thresholdMinor;
-    }
-    uint16_t amountColor = lowBalance ? COLOR_LOW_BALANCE : Ui::COLOR_TEXT;
-
-    // FreeSansBold18pt7b - already pulled in globally by TFT_eSPI.h's own
-    // gfxfont.h whenever LOAD_GFXFF is set (platformio.ini already sets it),
-    // so no #include or asset pipeline is needed here, just the symbol.
-    // Sits between font 4 and a doubled font 4, drawn at native resolution
-    // instead of 2x-upscaled, so it does not pick up the blocky edges
-    // setTextSize(2) did. The amount and the currency code are drawn as two
-    // separate strings (rather than one combined one) so the code can stay
-    // dim while the amount carries the low-balance color. Falls back to the
-    // plain numbered font, combined into one string, whenever the pair
-    // would not fit - truncating digits off a balance would be misleading.
-    g.setFreeFont(&FreeSansBold18pt7b);
-    int amountW = g.textWidth(amountPart);
-    g.setFreeFont();
-    int gapW      = currencyPart.isEmpty() ? 0 : 6;
-    int currencyW = currencyPart.isEmpty() ? 0 : g.textWidth(currencyPart, 4);
-    int totalW    = amountW + gapW + currencyW;
-    bool bigFits  = totalW <= ctx.w - 16;
-
-    if (bigFits) {
-        int leftX = ctx.x + ctx.w / 2 - totalW / 2;
-
-        g.setTextDatum(ML_DATUM);
-        g.setTextColor(amountColor, Ui::COLOR_BG);
-        g.setFreeFont(&FreeSansBold18pt7b);
-        g.drawString(amountPart, leftX, midY - 20);
-        g.setFreeFont();  // always leave the GFX font cleared for later numbered-font draws
-
-        if (!currencyPart.isEmpty()) {
-            g.setTextColor(Ui::COLOR_MUTED, Ui::COLOR_BG);
-            g.drawString(currencyPart, leftX + amountW + gapW, midY - 16, 4);
-        }
-    } else {
-        g.setTextDatum(MC_DATUM);
-        g.setTextColor(amountColor, Ui::COLOR_BG);
-        String balance = currencyPart.isEmpty() ? amountPart : (amountPart + " " + currencyPart);
-        g.drawString(Ui::fit(g, balance, ctx.w - 16, 4), ctx.x + ctx.w / 2, midY - 14, 4);
-    }
-
-    int afterBalanceY = midY + (bigFits ? 26 : 14);
-
-    g.setTextDatum(MC_DATUM);  // the bigFits branch above leaves ML_DATUM set
-    g.setTextColor(Ui::COLOR_MUTED, Ui::COLOR_BG);
-    g.drawString("extra usage remaining", ctx.x + ctx.w / 2, afterBalanceY, 2);
-
-    if (credits_.hasGrant) {
-        String grant = "Last top-up " +
-                       formatMoney(credits_.lastGrantAmountMinor, credits_.exponent, credits_.currency) +
-                       " on " + TimeFmt::date(credits_.lastGrantedAt);
-        g.drawString(Ui::fit(g, grant, ctx.w - 16, 2), ctx.x + ctx.w / 2, afterBalanceY + 24, 2);
-    }
+    Ui::Balance b;
+    b.amountMinor   = credits_.amountMinor;
+    b.exponent      = credits_.exponent;
+    b.currency      = credits_.currency;
+    b.hasGrant      = credits_.hasGrant;
+    b.grantMinor    = credits_.lastGrantAmountMinor;
+    b.lastGrantedAt = credits_.lastGrantedAt;
+    Ui::balancePanel(g, ctx.x, ctx.y, ctx.w, ctx.h, b);
 
     // Deliberately nothing drawn below for "recent draws": the response has
     // no per-use transaction log, only grant tranches (see CLAUDE.md). Add

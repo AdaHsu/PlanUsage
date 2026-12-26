@@ -53,6 +53,21 @@ void windowRow(TFT_eSPI& g, int x, int y, int w, int h,
                time_t resetsAt, time_t now,
                const Pace& p, bool showPaceLabel);
 
+// A prepaid credit balance, in minor units (cents for USD).
+struct Balance {
+    long   amountMinor   = 0;
+    int    exponent      = 2;
+    String currency      = "USD";
+    bool   hasGrant      = false;   // whether the last top-up below is known
+    long   grantMinor    = 0;
+    time_t lastGrantedAt = 0;
+};
+
+// Big centred amount with the last top-up under it, red when a USD balance is
+// under $5. `dimmed` greys the amount out for data that is no longer live.
+void balancePanel(TFT_eSPI& g, int x, int y, int w, int h,
+                  const Balance& b, bool dimmed = false);
+
 // Compact bordered label. Returns the width it occupied so callers can stack
 // badges left to right.
 int badge(TFT_eSPI& g, int x, int y, const String& text, uint16_t color);

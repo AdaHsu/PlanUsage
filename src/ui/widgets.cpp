@@ -7,6 +7,37 @@ double clamp01(double v) {
     if (v > 1) return 1;
     return v;
 }
+
+// COLOR_DANGER (235,80,80) reads as coral/salmon on the actual panel, not
+// red - fine for the shared "something's wrong" tint elsewhere, but too
+// washed out for a "go top up" alarm that is meant to read as unmistakably
+// red. Kept apart from the shared constant, which error states rely on.
+const uint16_t COLOR_LOW_BALANCE = Ui::rgb565(255, 40, 40);
+
+// amount_minor / 10^exponent, split into the amount (with a "$" prefix for
+// USD) and the ISO code separately, so a caller can draw them in different
+// colors - "$" alone is ambiguous (TWD, HKD and AUD all use it too), which is
+// why the code is always spelled out rather than assumed from the symbol.
+void splitMoney(long amountMinor, int exponent, const String& currency,
+                String& amountOut, String& currencyOut) {
+    if (exponent < 0) exponent = 0;
+    if (exponent > 4) exponent = 4;
+    double divisor = 1;
+    for (int i = 0; i < exponent; i++) divisor *= 10;
+
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%.*f", exponent, amountMinor / divisor);
+    String amt(buf);
+
+    amountOut   = (currency.isEmpty() || currency == "USD") ? ("$" + amt) : amt;
+    currencyOut = currency;
+}
+
+String formatMoney(long amountMinor, int exponent, const String& currency) {
+    String amt, cur;
+    splitMoney(amountMinor, exponent, currency, amt, cur);
+    return cur.isEmpty() ? amt : (amt + " " + cur);
+}
 }  // namespace
 
 Ui::Pace Ui::pace(double utilPercent, time_t resetsAt, long windowSeconds, time_t now) {
@@ -105,6 +136,76 @@ void Ui::windowRow(TFT_eSPI& g, int x, int y, int w, int h,
             g.setTextDatum(TR_DATUM);
             g.drawString("resets " + reset, right, footY, 2);
         }
+    }
+}
+
+void Ui::balancePanel(TFT_eSPI& g, int x, int y, int w, int h,
+                      const Balance& b, bool dimmed) {
+    String amountPart, currencyPart;
+    splitMoney(b.amountMinor, b.exponent, b.currency, amountPart, currencyPart);
+    int midY = y + h / 2;
+
+    // Only USD has a confirmed $5 cutoff worth alarming on - a balance in any
+    // other currency keeps the normal color rather than guess at an
+    // equivalent threshold nobody has verified.
+    bool lowBalance = false;
+    if (b.currency == "USD") {
+        long thresholdMinor = 5;
+        for (int i = 0; i < b.exponent && i < 4; i++) thresholdMinor *= 10;
+        lowBalance = b.amountMinor < thresholdMinor;
+    }
+    uint16_t amountColor = dimmed     ? COLOR_MUTED
+                         : lowBalance ? COLOR_LOW_BALANCE
+                                      : COLOR_TEXT;
+
+    // FreeSansBold18pt7b - already pulled in globally by TFT_eSPI.h's own
+    // gfxfont.h whenever LOAD_GFXFF is set (platformio.ini already sets it),
+    // so no #include or asset pipeline is needed here, just the symbol.
+    // Sits between font 4 and a doubled font 4, drawn at native resolution
+    // instead of 2x-upscaled, so it does not pick up the blocky edges
+    // setTextSize(2) did. The amount and the currency code are drawn as two
+    // separate strings (rather than one combined one) so the code can stay
+    // dim while the amount carries the low-balance color. Falls back to the
+    // plain numbered font, combined into one string, whenever the pair
+    // would not fit - truncating digits off a balance would be misleading.
+    g.setFreeFont(&FreeSansBold18pt7b);
+    int amountW = g.textWidth(amountPart);
+    g.setFreeFont();
+    int gapW      = currencyPart.isEmpty() ? 0 : 6;
+    int currencyW = currencyPart.isEmpty() ? 0 : g.textWidth(currencyPart, 4);
+    int totalW    = amountW + gapW + currencyW;
+    bool bigFits  = totalW <= w - 16;
+
+    if (bigFits) {
+        int leftX = x + w / 2 - totalW / 2;
+
+        g.setTextDatum(ML_DATUM);
+        g.setTextColor(amountColor, COLOR_BG);
+        g.setFreeFont(&FreeSansBold18pt7b);
+        g.drawString(amountPart, leftX, midY - 20);
+        g.setFreeFont();  // always leave the GFX font cleared for later numbered-font draws
+
+        if (!currencyPart.isEmpty()) {
+            g.setTextColor(COLOR_MUTED, COLOR_BG);
+            g.drawString(currencyPart, leftX + amountW + gapW, midY - 16, 4);
+        }
+    } else {
+        g.setTextDatum(MC_DATUM);
+        g.setTextColor(amountColor, COLOR_BG);
+        String balance = currencyPart.isEmpty() ? amountPart : (amountPart + " " + currencyPart);
+        g.drawString(Ui::fit(g, balance, w - 16, 4), x + w / 2, midY - 14, 4);
+    }
+
+    int afterBalanceY = midY + (bigFits ? 26 : 14);
+
+    g.setTextDatum(MC_DATUM);  // the bigFits branch above leaves ML_DATUM set
+    g.setTextColor(COLOR_MUTED, COLOR_BG);
+    g.drawString("extra usage remaining", x + w / 2, afterBalanceY, 2);
+
+    if (b.hasGrant) {
+        String grant = "Last top-up " + formatMoney(b.grantMinor, b.exponent, b.currency) +
+                       " on " + TimeFmt::date(b.lastGrantedAt);
+        g.drawString(Ui::fit(g, grant, w - 16, 2), x + w / 2, afterBalanceY + 24, 2);
     }
 }
 
