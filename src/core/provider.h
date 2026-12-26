@@ -43,6 +43,8 @@ struct Workspace {
     String id;
     String name;
     String kind;   // "Teams" / "Pro" / "Business" - shown as the badge
+    String meta;   // module-owned, carried untouched from discover() to
+                   // selectWorkspace(); the shell never reads it
 };
 
 class Provider {
