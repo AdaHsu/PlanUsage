@@ -6,8 +6,8 @@ Notes for future sessions working on this repo.
 
 ESP32-S3 firmware for a LilyGo T-Display S3 that shows subscription usage for
 several AI accounts at once. It talks to the vendors directly over HTTPS; there
-is no companion app. The one exception is the opt-in `collector` provider,
-which reads from a TURMO collector the user already runs. Structure and board
+is no companion app. The one exception, still pending, is the opt-in
+`collector` provider (see "To be built" below). Structure and board
 handling are modelled on
 `github.com/alberthorta/ClaudeStatsPortable` (MIT), but the core is a rewrite
 around a pluggable provider layer.
@@ -167,34 +167,6 @@ has not been tested against this endpoint either - whether it 404s or
 returns an empty/zeroed body is unconfirmed, and `refresh()` currently
 treats any non-2xx as a plain network error rather than "no credits".
 
-### TURMO collector (`providers/collector`)
-
-```
-GET {base}/plan-usage/accounts        metadata only, called by Discover
-GET {base}/plan-usage/accounts/{id}   one account, called while it is on screen
-```
-
-Headers `X-Relay-Token`, plus `CF-Access-Client-Id` / `-Secret` behind
-Cloudflare Access. `{base}` is `http://host:8765` or `https://host/agents`.
-Written from the collector's v4 API spec and tested against its mock payloads
-on a PC. The firmware has been flashed and boots, joins WiFi and still fetches
-Claude over HTTPS (2026-12), but this provider has not yet talked to a live
-collector, directly or through Cloudflare Access. Things that are easy to get wrong:
-
-- **A 200 is not proof of new data.** With `error` set or `stale: true` the
-  numbers are old. Age comes from `account.fetched_at`, never the top-level one.
-- Every failure goes through `fail()`, which drives the 1/2/5/10 minute
-  backoff via `refreshIntervalMs()`. Setup mistakes (401/403/302/404) go
-  straight to 10. Old numbers are kept and drawn grey.
-- Windows are keyed by `(group, label)`. Antigravity has a 5h/weekly pair per
-  pool; do not flatten them or assume there are two windows.
-- Percentages are **remaining** here (the spec asks for it); the direct
-  modules show **used**. Pace is still computed from `used_pct`.
-- The panel fonts are ASCII only, so collector text goes through `printable()`.
-- `HTTPClient::addHeader()` silently drops `User-Agent`. Use the `userAgent`
-  argument of `Http::get()`. The Claude modules pass one in `headers`, so what
-  they really send is the library default; that works, so it was left alone.
-
 ## Storage (`core/account.cpp`, `core/settings.cpp`)
 
 Two backends, split by size:
@@ -333,6 +305,39 @@ the 2x blockiness. `SMOOTH_FONT` (true anti-aliased `.vlw` fonts) is a
 separate, heavier feature - it needs a font file generated and loaded at
 runtime - and is still unused; don't reach for it before trying a GFXFF size
 first.
+
+## To be built: TURMO collector (`providers/collector`)
+
+**Status: pending.** The provider is in the tree and registered, so it shows in
+the admin page, but it has not been proven against a live collector. Do not
+describe it as a finished feature until it has; then move the README section
+back under setup.
+
+```
+GET {base}/plan-usage/accounts        metadata only, called by Discover
+GET {base}/plan-usage/accounts/{id}   one account, called while it is on screen
+```
+
+Headers `X-Relay-Token`, plus `CF-Access-Client-Id` / `-Secret` behind
+Cloudflare Access. `{base}` is `http://host:8765` or `https://host/agents`.
+Written from the collector's v4 API spec and tested against its mock payloads
+on a PC. The firmware has been flashed and boots, joins WiFi and still fetches
+Claude over HTTPS (2026-12), but this provider has not yet talked to a live
+collector, directly or through Cloudflare Access. Things that are easy to get wrong:
+
+- **A 200 is not proof of new data.** With `error` set or `stale: true` the
+  numbers are old. Age comes from `account.fetched_at`, never the top-level one.
+- Every failure goes through `fail()`, which drives the 1/2/5/10 minute
+  backoff via `refreshIntervalMs()`. Setup mistakes (401/403/302/404) go
+  straight to 10. Old numbers are kept and drawn grey.
+- Windows are keyed by `(group, label)`. Antigravity has a 5h/weekly pair per
+  pool; do not flatten them or assume there are two windows.
+- Percentages are **remaining** here (the spec asks for it); the direct
+  modules show **used**. Pace is still computed from `used_pct`.
+- The panel fonts are ASCII only, so collector text goes through `printable()`.
+- `HTTPClient::addHeader()` silently drops `User-Agent`. Use the `userAgent`
+  argument of `Http::get()`. The Claude modules pass one in `headers`, so what
+  they really send is the library default; that works, so it was left alone.
 
 ## Researched, not built
 

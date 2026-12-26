@@ -9,8 +9,6 @@ English | [正體中文](README.zh-TW.md)
 A LilyGo T-Display S3 that shows how much of your AI subscriptions you have
 burned through, for as many accounts as you own, and fetches everything
 itself over WiFi. No companion app, no bridge, no CLI running somewhere.
-(If you already run a TURMO collector, it can be
-[used as a source too](#turmo-collector-optional).)
 
 One button walks the accounts; whichever one is on screen is the only one
 that ever touches the network.
@@ -114,35 +112,6 @@ Automatic renewal exists but is **off by default**: refresh tokens rotate, so
 a device that renews one can sign the Codex CLI on your computer out of that
 account.
 
-### TURMO Collector (optional)
-
-Reads accounts from a TURMO collector on your network instead of from the
-vendors: Claude, Codex, and Antigravity, which has no direct module here.
-**These rows are not standalone.** They only update while the machine running
-the collector is on. The direct rows above keep working without it, and both
-kinds can sit in the same list.
-
-1. Enter the collector URL: `http://<host>:8765` on the LAN, or
-   `https://<tunnel-host>/agents` through a Cloudflare Tunnel.
-2. Enter the relay token. Behind Cloudflare Access, add the service token's
-   client id and secret as well.
-3. Press Discover and tick the accounts you want. Each becomes its own row.
-
-For these rows the device stores the relay token (and the Access pair, if you
-use one) but no AI account credentials. Over plain `http://` the token crosses your network unencrypted.
-
-Percentages here are what is **left**, with the 5-hour and weekly windows
-always shown separately (`--` when one is missing), while the direct Claude
-and Codex screens show what is **used**. Antigravity accounts list every
-model pool, taking turns when they do not fit on one screen.
-
-When the collector cannot be reached or has nothing newer, the last numbers
-stay on screen in grey with their age and the reason, and the device retries
-after 1, 2, 5, then every 10 minutes. The last numbers survive a restart.
-
-The screen can only draw ASCII. Discover copies the collector's account name,
-so rename a row in English if its name comes out blank on the device.
-
 ## Build
 
 ```bash
@@ -165,6 +134,39 @@ src/
 
 Adding a vendor means a new directory under `src/providers` and one line in
 `src/core/registry.cpp`. No core file changes.
+
+## To be built: TURMO Collector
+
+**Not ready to use yet.** The firmware side is written and the admin page
+already lists it, but it has only been tested with sample data, never against
+a running collector. The rest of this section describes the intended setup.
+
+Reads accounts from a TURMO collector on your network instead of from the
+vendors: Claude, Codex, and Antigravity, which has no direct module here.
+**These rows are not standalone.** They only update while the machine running
+the collector is on. The direct rows keep working without it, and both
+kinds can sit in the same list.
+
+1. Enter the collector URL: `http://<host>:8765` on the LAN, or
+   `https://<tunnel-host>/agents` through a Cloudflare Tunnel.
+2. Enter the relay token. Behind Cloudflare Access, add the service token's
+   client id and secret as well.
+3. Press Discover and tick the accounts you want. Each becomes its own row.
+
+For these rows the device stores the relay token (and the Access pair, if you
+use one) but no AI account credentials. Over plain `http://` the token crosses your network unencrypted.
+
+Percentages here are what is **left**, with the 5-hour and weekly windows
+always shown separately (`--` when one is missing), while the direct Claude
+and Codex screens show what is **used**. Antigravity accounts list every
+model pool, taking turns when they do not fit on one screen.
+
+When the collector cannot be reached or has nothing newer, the last numbers
+stay on screen in grey with their age and the reason, and the device retries
+after 1, 2, 5, then every 10 minutes. The last numbers survive a restart.
+
+The screen can only draw ASCII. Discover copies the collector's account name,
+so rename a row in English if its name comes out blank on the device.
 
 ## Notes
 
