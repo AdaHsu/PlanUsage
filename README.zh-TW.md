@@ -10,6 +10,8 @@
 
 一顆按鍵切換帳號；螢幕上正在顯示的那一個，才是唯一會發網路請求的那一個。
 
+如果你已經在用 [TURMO Token Screen](https://github.com/AdaHsu/turmo-token-screen)，也可以[拿它的 collector 當資料來源](#turmo-collector選用)。
+
 <table>
 <tr>
 <td><img src="images/3388.jpg" width="280" alt="裝置顯示 Claude 個人版 Pro 方案"></td>
@@ -82,6 +84,26 @@ KEY 每次按下後會先等 280 毫秒，確認是否還有後續按壓，這�
 
 裝置有自動更新 token 的功能，但**預設關閉**：refresh token 每次更新都會輪替，如果裝置幫你換了新的，電腦上的 Codex CLI 可能會因此被登出。
 
+### TURMO Collector（選用）
+
+這種帳號不直接連模型商，改向 [TURMO Token Screen](https://github.com/AdaHsu/turmo-token-screen) 的 collector 要資料，支援 Claude、Codex 和 Antigravity（Antigravity 目前只能走這條路）。**這類帳號沒辦法獨立運作**，跑 collector 的那台機器要開著，數字才會更新。直連帳號不受影響，兩種可以混在同一份清單裡。
+
+請先照那個 repo 的快速開始把 collector 架好，版本要 v0.7.48 以上，更舊的版本重啟後可能會忘記帳號。
+
+1. 填 collector 網址。內網填 `http://<主機>:8765`，走 Cloudflare Tunnel 就填 `https://<tunnel 主機>/agents`。
+2. 填 relay token，就是架 collector 時存在 `~/.turmo-token` 的那一串。前面有 Cloudflare Access 的話，service token 的 client id 和 secret 也要填。
+3. 按 Discover，勾選要看的帳號，每個帳號會各自成為一筆。
+
+這類帳號在裝置上只會存 relay token（有用 Access 的話，還有那組 id 和 secret），不會存 AI 帳號的憑證。用 `http://` 連線時，token 在你的網路裡是沒加密的。
+
+這裡的百分比是**剩餘**量，5 小時和每週分開列，缺哪一個就顯示 `--`；直連的 Claude、Codex 畫面顯示的則是**已用**量，看的時候別搞混。Antigravity 會列出每一組模型額度，一個畫面放不下就輪流顯示。
+
+連不上 collector，或 collector 自己也沒有新資料時，畫面會留著上次的數字並變灰，同時標出資料是多久以前的、出了什麼問題。裝置會在 1、2、5 分鐘後重試，之後每 10 分鐘試一次。重開機後也還看得到上次的數字。
+
+看到 `Account not found`，表示連得到 collector，但它已經不認得這個帳號。先確認登入該帳號的那台主機還有在回報，再重新按一次 Discover。collector 不提供 Claude Credits，要看餘額請用上面的直連方式。
+
+裝置螢幕只畫得出英數字。Discover 會沿用 collector 上的帳號名稱，如果是中文，在裝置上會變成空白，到管理頁改個英文名字就好。
+
 ## 編譯
 
 ```bash
@@ -103,24 +125,6 @@ src/
 ```
 
 新增一家模型商，只需要在 `src/providers` 底下開一個新目錄，再到 `src/core/registry.cpp` 加一行，不用動任何核心檔案。
-
-## 待建置：TURMO Collector
-
-**目前還不能正式使用。** 韌體這端已經寫好，管理頁也看得到這個選項，但只用範例資料測過，還沒接過實際在跑的 collector。以下是預計的使用方式。
-
-這種帳號不直接連模型商，改向你網路裡的 TURMO collector 要資料，支援 Claude、Codex 和 Antigravity（Antigravity 目前只能走這條路）。**這類帳號沒辦法獨立運作**，跑 collector 的那台機器要開著，數字才會更新。直連帳號不受影響，兩種可以混在同一份清單裡。
-
-1. 填 collector 網址。內網填 `http://<主機>:8765`，走 Cloudflare Tunnel 就填 `https://<tunnel 主機>/agents`。
-2. 填 relay token。前面有 Cloudflare Access 的話，service token 的 client id 和 secret 也要填。
-3. 按 Discover，勾選要看的帳號，每個帳號會各自成為一筆。
-
-這類帳號在裝置上只會存 relay token（有用 Access 的話，還有那組 id 和 secret），不會存 AI 帳號的憑證。用 `http://` 連線時，token 在你的網路裡是沒加密的。
-
-這裡的百分比是**剩餘**量，5 小時和每週分開列，缺哪一個就顯示 `--`；直連的 Claude、Codex 畫面顯示的則是**已用**量，看的時候別搞混。Antigravity 會列出每一組模型額度，一個畫面放不下就輪流顯示。
-
-連不上 collector，或 collector 自己也沒有新資料時，畫面會留著上次的數字並變灰，同時標出資料是多久以前的、出了什麼問題。裝置會在 1、2、5 分鐘後重試，之後每 10 分鐘試一次。重開機後也還看得到上次的數字。
-
-裝置螢幕只畫得出英數字。Discover 會沿用 collector 上的帳號名稱，如果是中文，在裝置上會變成空白，到管理頁改個英文名字就好。
 
 ## 附註
 

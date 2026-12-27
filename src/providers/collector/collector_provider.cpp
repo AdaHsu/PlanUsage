@@ -7,6 +7,7 @@
 namespace {
 
 const char* ACCOUNTS_PATH = "/plan-usage/accounts";
+const char* PROJECT_URL   = "https://github.com/AdaHsu/turmo-token-screen";
 
 // Minutes to wait after the 1st, 2nd, 3rd... consecutive failure.
 const int BACKOFF_MIN[] = { 1, 2, 5, 10 };
@@ -188,6 +189,9 @@ String CollectorProvider::formHtml() const {
     String h;
     h.reserve(2560);
 
+    h += "<p class=hint>Needs a running <a href=\"" + String(PROJECT_URL) +
+         "\" target=_blank rel=noopener>TURMO collector</a>, v0.7.48 or newer.</p>";
+
     h += "<label>Collector URL";
     h += "<input name=p_url value=\"" + htmlEscape(baseUrl_) + "\" "
          "placeholder=\"http://192.168.1.10:8765\"></label>";
@@ -300,7 +304,7 @@ bool CollectorProvider::discover(std::vector<Workspace>& out, String& err) {
     int status = 0;
     String body = request(ACCOUNTS_PATH, status);
     if (status == 404) {
-        err = "No collector API at that URL.";
+        err = "No PlanUsage API at that URL. Check the address, or update the collector.";
         return false;
     }
     if (status < 200 || status >= 300) {
@@ -430,8 +434,11 @@ FetchResult CollectorProvider::refresh(time_t now) {
     // numbers plus the reason it could not renew them.
     String remoteError = account["error"] | "";
     if (!remoteError.isEmpty()) {
-        return fail(FetchResult::Ok, printable(remoteError, "Collector could not update"),
-                    "", true);
+        // The collector's own messages are in Chinese, which the panel cannot
+        // draw. No fetch time means it has not received this account yet.
+        const char* fallback = fresh.fetchedAt == 0 ? "No collector data yet"
+                                                    : "Collector could not update";
+        return fail(FetchResult::Ok, printable(remoteError, fallback), "", true);
     }
     if (!fresh.hasNumbers()) {
         return fail(FetchResult::Parse, "No quota data yet", "", true);
